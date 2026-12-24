@@ -550,8 +550,13 @@ function phoneHost() {
   return process.env.LANBRIDGE_PHONE_HOST || (bridge && bridge.snapshot().lastClient && bridge.snapshot().lastClient.address) || '';
 }
 
-function phoneBase() {
-  const host = phoneHost();
+function phoneHostFrom(hint) {
+  const clean = typeof hint === 'string' ? hint.trim() : '';
+  return /^[0-9A-Za-z.:-]{1,64}$/.test(clean) ? clean : phoneHost();
+}
+
+function phoneBaseFrom(hint) {
+  const host = phoneHostFrom(hint);
   return host ? `http://${host}:${PHONE_FS_PORT}` : '';
 }
 
@@ -668,21 +673,22 @@ function phoneListError(base, error) {
   return `Can't reach the phone at ${where} — keep the LanBridge app open on the phone and on the same Wi-Fi`;
 }
 
-ipcMain.handle('phone:list', async (_event, target) => {
-  const base = phoneBase();
-  if (!base) return { ok: false, error: 'Connect the phone app first — it shows up here once it has talked to this PC.' };
-  await ensureLoopbackForward(phoneHost());
+ipcMain.handle('phone:list', async (_event, target, hostHint) => {
+  const host = phoneHostFrom(hostHint);
+  const base = phoneBaseFrom(hostHint);
+  if (!base) return { ok: false, retry: true, error: 'Connect the phone app first — it shows up here once it has talked to this PC.' };
+  await ensureLoopbackForward(host);
   try {
     const response = await fetch(`${base}/api/fs/list?path=${encodeURIComponent(String(target || ''))}`, {
       headers: { 'x-lb-token': readConfig().token },
-      signal: AbortSignal.timeout(8000),
+      signal: AbortSignal.timeout(6000),
     });
     const data = await response.json().catch(() => null);
-    if (!data) return { ok: false, error: 'The phone sent an unexpected answer' };
+    if (!data) return { ok: false, retry: true, error: 'The phone sent an unexpected answer' };
     if (!response.ok || !data.ok) return { ok: false, error: data.error || `The phone answered with an error (${response.status})` };
     return data;
   } catch (error) {
-    return { ok: false, error: phoneListError(base, error) };
+    return { ok: false, retry: true, error: phoneListError(base, error) };
   }
 });
 
@@ -723,10 +729,10 @@ async function pullFileFrom(source, entry) {
   }
 }
 
-ipcMain.handle('phone:pull', async (_event, entry) => {
-  const base = phoneBase();
+ipcMain.handle('phone:pull', async (_event, entry, hostHint) => {
+  const base = phoneBaseFrom(hostHint);
   if (!base) return { ok: false, error: 'Connect the phone app first' };
-  await ensureLoopbackForward(phoneHost());
+  await ensureLoopbackForward(phoneHostFrom(hostHint));
   return pullFileFrom({ base, token: readConfig().token, label: 'phone' }, entry);
 });
 

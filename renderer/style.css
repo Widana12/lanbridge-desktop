@@ -278,6 +278,12 @@ h2 {
   padding: 6px 2px;
 }
 
+.browser-list .browser-empty {
+  padding: 16px 4px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
 .hint {
   margin: 0 0 10px;
   color: #aebccf;

@@ -12,7 +12,12 @@ let browserParent = '';
 let browserEntries = [];
 let browserLoading = false;
 let browserError = '';
+let browserRetrying = false;
+let browserRetryTimer = null;
+let browserHost = '';
 let browserSeq = 0;
+const PHONE_RETRY_MS = 2500;
+const PHONE_RETRY_MAX = 24;
 const pulling = new Set();
 let peerFound = [];
 let peerSearching = false;
@@ -412,9 +417,20 @@ function browserRootLabel() {
   return browserTarget.kind === 'peer' ? browserTarget.name || 'PC files' : 'Phone storage';
 }
 
+function clearBrowserRetry() {
+  if (browserRetryTimer) {
+    clearTimeout(browserRetryTimer);
+    browserRetryTimer = null;
+  }
+  browserRetrying = false;
+}
+
 function renderBrowser() {
   const list = $('browserList');
   list.textContent = '';
+  $('browserTitle').textContent = browserTarget.kind === 'peer'
+    ? `Files on ${browserTarget.name}`
+    : (browserHost ? `Files on ${browserHost}` : 'Files on phone');
   $('browserPath').textContent = browserPath || browserRootLabel();
   $('browserPath').title = browserPath || '';
   $('browserUp').disabled = !browserParent || browserLoading;
@@ -435,7 +451,18 @@ function renderBrowser() {
   }
   const filter = $('browserFilter').value.trim().toLowerCase();
   const entries = browserEntries.filter((entry) => !filter || entry.name.toLowerCase().includes(filter));
-  if (!browserLoading && !browserError && entries.length === 0) {
+  if (entries.length === 0) {
+    const where = browserHost ? `the phone at ${browserHost}` : 'the phone';
+    if (browserLoading) {
+      list.appendChild(el('div', 'browser-empty', browserPath ? 'Reading this folder…' : `Asking ${where}…`));
+      return;
+    }
+    if (browserError) {
+      list.appendChild(el('div', 'browser-empty', browserRetrying
+        ? `Still waiting for ${where} — retrying automatically. Keep LanBridge open and unlocked on the phone.`
+        : `Nothing loaded — keep LanBridge open and unlocked on ${where}, then tap Refresh.`));
+      return;
+    }
     list.appendChild(el('div', 'browser-empty', filter ? 'Nothing matches that filter.' : 'This folder is empty.'));
     return;
   }
@@ -465,29 +492,32 @@ function renderBrowser() {
   }
 }
 
-async function loadBrowser(path, attempt = 0) {
+async function loadBrowser(path, attempt = 0, silent = false) {
   const target = path || '';
   const seq = ++browserSeq;
   const kind = browserTarget.kind;
-  if (attempt === 0) {
+  clearBrowserRetry();
+  if (!silent) {
     browserLoading = true;
     browserError = '';
     renderBrowser();
   }
   const pending = kind === 'peer'
     ? window.lanBridge.listPeer(browserTarget.id, target)
-    : window.lanBridge.listPhone(target);
+    : window.lanBridge.listPhone(target, browserHost || undefined);
   const result = await pending.catch(() => null);
   if (seq !== browserSeq) return;
   browserLoading = false;
   if (!result || result.ok === false) {
     browserError = (result && result.error) || (kind === 'peer' ? 'Could not read the files on that PC' : 'Could not read the phone files');
-    renderBrowser();
-    if (kind === 'phone' && attempt < 8 && /Connect the phone app first/.test(browserError)) {
-      setTimeout(() => {
-        if (browserOpen && seq === browserSeq) loadBrowser(target, attempt + 1);
-      }, 1500);
+    if (kind === 'phone' && result && result.retry && attempt < PHONE_RETRY_MAX) {
+      browserRetrying = true;
+      browserRetryTimer = setTimeout(() => {
+        browserRetryTimer = null;
+        if (browserOpen && seq === browserSeq) loadBrowser(target, attempt + 1, true);
+      }, PHONE_RETRY_MS);
     }
+    renderBrowser();
     return;
   }
   browserError = '';
@@ -505,7 +535,7 @@ async function pullBrowser(entry) {
   renderBrowser();
   const pending = browserTarget.kind === 'peer'
     ? window.lanBridge.pullPeerFile(browserTarget.id, { name: entry.name, path: entry.path })
-    : window.lanBridge.pullPhoneFile({ name: entry.name, path: entry.path });
+    : window.lanBridge.pullPhoneFile({ name: entry.name, path: entry.path }, browserHost || undefined);
   const result = await pending.catch(() => null);
   pulling.delete(entry.path);
   renderBrowser();
@@ -517,6 +547,7 @@ function closeBrowser() {
   browserOpen = false;
   browserSeq += 1;
   browserLoading = false;
+  clearBrowserRetry();
   $('browser').classList.add('hidden');
 }
 
@@ -527,11 +558,26 @@ function openBrowser(target) {
   browserParent = '';
   browserEntries = [];
   browserError = '';
+  browserHost = '';
+  clearBrowserRetry();
   $('browserFilter').value = '';
-  $('browserTitle').textContent = browserTarget.kind === 'peer' ? `Files on ${browserTarget.name}` : 'Files on phone';
   $('browserFilter').placeholder = browserTarget.kind === 'peer' ? `Filter this PC's folder` : 'Filter this folder';
   $('browser').classList.remove('hidden');
-  loadBrowser('');
+  if (browserTarget.kind !== 'phone') {
+    loadBrowser('');
+    return;
+  }
+  const seq = ++browserSeq;
+  browserLoading = true;
+  renderBrowser();
+  window.lanBridge.getState().then((state) => {
+    if (!browserOpen || seq !== browserSeq) return;
+    browserHost = (state && state.lastClient && state.lastClient.address) || '';
+    loadBrowser('');
+  }).catch(() => {
+    if (!browserOpen || seq !== browserSeq) return;
+    loadBrowser('');
+  });
 }
 
 $('browsePhone').addEventListener('click', () => openBrowser({ kind: 'phone' }));
