@@ -1,4 +1,5 @@
 :root {
+  color-scheme: dark;
   --bg: #0b0f14;
   --surface: #121821;
   --surface-hi: #182130;
@@ -12,6 +13,17 @@
 }
 
 * { box-sizing: border-box; }
+
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: #263447;
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background-clip: padding-box;
+}
+::-webkit-scrollbar-thumb:hover { background: #3a5478; background-clip: padding-box; }
+::-webkit-scrollbar-corner { background: transparent; }
 
 html, body {
   margin: 0;
@@ -196,15 +208,16 @@ h2 {
   position: fixed;
   inset: 0;
   z-index: 20;
-  display: grid;
-  place-items: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   padding: 24px;
   background: rgba(5, 8, 13, 0.72);
 }
 
 .browser-panel {
-  width: min(720px, 100%);
-  height: min(640px, 100%);
+  width: min(720px, calc(100vw - 48px));
+  height: min(640px, calc(100vh - 48px));
   display: flex;
   flex-direction: column;
   gap: 9px;
@@ -267,6 +280,7 @@ h2 {
   min-height: 0;
   max-height: none;
   overflow-y: auto;
+  padding-right: 4px;
 }
 
 .browser-row.dir { cursor: pointer; }

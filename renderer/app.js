@@ -526,6 +526,7 @@ async function loadBrowser(path, attempt = 0, silent = false) {
   browserParent = result.parent || '';
   browserEntries = Array.isArray(result.entries) ? result.entries : [];
   if (changed) $('browserFilter').value = '';
+  $('browserList').scrollTop = 0;
   renderBrowser();
 }
 
