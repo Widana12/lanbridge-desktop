@@ -23,6 +23,8 @@ contextBridge.exposeInMainWorld('lanBridge', {
   openReceived: (id) => ipcRenderer.invoke('received:open', id),
   showReceived: (id) => ipcRenderer.invoke('received:show', id),
   openFolder: () => ipcRenderer.invoke('folder:open'),
+  listPhone: (path) => ipcRenderer.invoke('phone:list', path),
+  pullPhoneFile: (entry) => ipcRenderer.invoke('phone:pull', entry),
   pathForFile: (file) => {
     try {
       return webUtils.getPathForFile(file);

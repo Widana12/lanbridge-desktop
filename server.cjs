@@ -12,6 +12,15 @@ const MAX_CLIPBOARD_BYTES = 1024 * 1024;
 const MAX_RECEIVED = 100;
 const VIRTUAL_ADAPTER = /virtual|vethernet|vmware|virtualbox|hyper-v|wsl|tailscale|zerotier|bluetooth|npcap|loopback|mumu|docker/i;
 const RESERVED_NAME = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i;
+const FS_SKIP = new Set([
+  '$recycle.bin',
+  'system volume information',
+  'pagefile.sys',
+  'hiberfil.sys',
+  'swapfile.sys',
+  'dumpstack.log.tmp',
+  'config.msi',
+]);
 
 function networkAdapters() {
   const out = [];
@@ -306,6 +315,100 @@ function createBridge(options) {
     stream.pipe(res);
   }
 
+  function recordReceived(name, filePath, size) {
+    const entry = {
+      id: crypto.randomBytes(6).toString('hex'),
+      name: String(name || path.basename(filePath)),
+      path: filePath,
+      size: Number(size) || 0,
+      at: Date.now(),
+    };
+    received.unshift(entry);
+    if (received.length > MAX_RECEIVED) received.length = MAX_RECEIVED;
+    saveState();
+    return { ...entry };
+  }
+
+  function fsRoots() {
+    const entries = [];
+    for (let code = 67; code <= 90; code += 1) {
+      const drive = `${String.fromCharCode(code)}:\\`;
+      try {
+        if (fs.statSync(drive).isDirectory()) entries.push({ name: drive, path: drive, dir: true, size: 0, mtime: 0, place: true });
+      } catch {}
+    }
+    const home = os.homedir();
+    for (const folder of ['Videos', 'Music', 'Pictures', 'Downloads', 'Documents', 'Desktop']) {
+      const full = path.join(home, folder);
+      try {
+        if (fs.statSync(full).isDirectory()) entries.unshift({ name: folder, path: full, dir: true, size: 0, mtime: 0, place: true });
+      } catch {}
+    }
+    return entries;
+  }
+
+  function listFs(target) {
+    const raw = String(target || '').trim();
+    if (!raw) return { ok: true, path: '', parent: '', entries: fsRoots() };
+    const full = path.resolve(raw);
+    let stat = null;
+    try {
+      stat = fs.statSync(full);
+    } catch {
+      return { ok: false, error: 'That folder no longer exists' };
+    }
+    if (!stat.isDirectory()) return { ok: false, error: 'Not a folder' };
+    let items = [];
+    try {
+      items = fs.readdirSync(full, { withFileTypes: true });
+    } catch (error) {
+      const reason = error.code === 'EACCES' || error.code === 'EPERM' ? 'access denied' : error.message;
+      return { ok: false, error: `Can't open this folder: ${reason}` };
+    }
+    const entries = [];
+    for (const item of items) {
+      if (FS_SKIP.has(item.name.toLowerCase())) continue;
+      const itemPath = path.join(full, item.name);
+      try {
+        const info = fs.statSync(itemPath);
+        const dir = info.isDirectory();
+        entries.push({ name: item.name, path: itemPath, dir, size: dir ? 0 : info.size, mtime: Math.round(info.mtimeMs) });
+      } catch {}
+    }
+    entries.sort((a, b) => (a.dir === b.dir ? a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }) : a.dir ? -1 : 1));
+    const parent = path.dirname(full);
+    return { ok: true, path: full, parent: parent === full ? '' : parent, entries };
+  }
+
+  function handleFsDownload(res, target) {
+    const raw = String(target || '').trim();
+    if (!raw) {
+      sendJson(res, 400, { ok: false, error: 'Missing path' });
+      return;
+    }
+    const full = path.resolve(raw);
+    let stat = null;
+    try {
+      stat = fs.statSync(full);
+    } catch {
+      sendJson(res, 404, { ok: false, error: 'File not found' });
+      return;
+    }
+    if (!stat.isFile()) {
+      sendJson(res, 400, { ok: false, error: 'Not a file' });
+      return;
+    }
+    res.writeHead(200, {
+      'Content-Type': 'application/octet-stream',
+      'Content-Length': stat.size,
+      'Content-Disposition': contentDisposition(path.basename(full)),
+      'Cache-Control': 'no-store',
+    });
+    const stream = fs.createReadStream(full);
+    stream.on('error', () => res.destroy());
+    stream.pipe(res);
+  }
+
   function handleUpload(req, res, rawName) {
     let dir = '';
     try {
@@ -346,10 +449,7 @@ function createBridge(options) {
       try {
         finalSize = fs.statSync(target).size;
       } catch {}
-      const entry = { id: crypto.randomBytes(6).toString('hex'), name: fileName, path: target, size: finalSize, at: Date.now() };
-      received.unshift(entry);
-      if (received.length > MAX_RECEIVED) received.length = MAX_RECEIVED;
-      saveState();
+      const entry = recordReceived(fileName, target, finalSize);
       sendJson(res, 200, { ok: true, file: { id: entry.id, name: entry.name, size: entry.size, at: entry.at } });
       try {
         onEvent('received', { id: entry.id, name: entry.name, size: entry.size });
@@ -424,6 +524,15 @@ function createBridge(options) {
     }
     if (segments.length === 2 && segments[1] === 'upload' && method === 'POST') {
       handleUpload(req, res, url.searchParams.get('name') || 'file');
+      return;
+    }
+    if (segments.length === 3 && segments[1] === 'fs' && segments[2] === 'list' && method === 'GET') {
+      const result = listFs(url.searchParams.get('path') || '');
+      sendJson(res, result.ok ? 200 : 404, result);
+      return;
+    }
+    if (segments.length === 3 && segments[1] === 'fs' && segments[2] === 'download' && method === 'GET') {
+      handleFsDownload(res, url.searchParams.get('path') || '');
       return;
     }
 
@@ -544,10 +653,11 @@ function createBridge(options) {
     removeShared,
     listShared,
     listReceived,
+    recordReceived,
     setToken(next) {
       currentToken = String(next || '');
     },
   };
 }
 
-module.exports = { createBridge, DISCOVERY_MAGIC, networkAdapters, primaryMac, cleanName, contentDisposition };
+module.exports = { createBridge, DISCOVERY_MAGIC, networkAdapters, primaryMac, cleanName, uniqueName, contentDisposition };

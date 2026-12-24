@@ -185,9 +185,90 @@ h2 {
 }
 
 .mini:hover { background: #1f2b3d; border-color: #2e4059; }
+.mini:disabled { opacity: 0.45; cursor: default; pointer-events: none; }
 .mini.primary { background: var(--blue); border-color: var(--blue); color: #06121f; }
 .mini.primary:hover { background: #74adff; }
 .mini.icon { padding: 3px 8px; font-size: 14px; line-height: 1.2; }
+
+.head-actions { display: flex; gap: 8px; }
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(5, 8, 13, 0.72);
+}
+
+.browser-panel {
+  width: min(720px, 100%);
+  height: min(640px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  background: var(--surface);
+  border: 1px solid #23406a;
+  border-radius: 16px;
+  padding: 14px 16px 16px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+}
+
+.browser-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.browser-path {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 12.5px;
+  color: #aebccf;
+}
+
+.browser-filter {
+  width: 100%;
+  border: 1px solid var(--outline);
+  background: #0b0f14;
+  color: var(--text);
+  border-radius: 10px;
+  padding: 8px 11px;
+  font: inherit;
+  font-size: 12.5px;
+  outline: none;
+  user-select: text;
+}
+
+.browser-filter::placeholder { color: #5b6c82; }
+.browser-filter:focus { border-color: #2e4a70; }
+
+.browser-note {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--amber);
+  line-height: 1.45;
+}
+
+.file-list.browser-list {
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+  overflow-y: auto;
+}
+
+.browser-row.dir { cursor: pointer; }
+.browser-row.dir:hover { background: #131b29; border-color: #24344b; }
+
+.browser-empty {
+  font-size: 12px;
+  color: #6d7f96;
+  padding: 6px 2px;
+}
 
 .hint {
   margin: 0 0 10px;

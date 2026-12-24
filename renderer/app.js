@@ -5,6 +5,14 @@ let current = null;
 let tokenVisible = false;
 let toastTimer = null;
 let lastClipShown = null;
+let browserOpen = false;
+let browserPath = '';
+let browserParent = '';
+let browserEntries = [];
+let browserLoading = false;
+let browserError = '';
+let browserSeq = 0;
+const pulling = new Set();
 
 function toast(text, bad = false) {
   const el = $('toast');
@@ -239,6 +247,126 @@ $('loginToggle').addEventListener('change', async (event) => {
 
 $('quit').addEventListener('click', () => {
   window.lanBridge.quit();
+});
+
+function formatDate(ms) {
+  if (!ms) return '';
+  const d = new Date(ms);
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+function renderBrowser() {
+  const list = $('browserList');
+  list.textContent = '';
+  $('browserPath').textContent = browserPath || 'Phone storage';
+  $('browserPath').title = browserPath || '';
+  $('browserUp').disabled = !browserParent || browserLoading;
+  $('browserRefresh').disabled = browserLoading;
+  const note = $('browserNote');
+  if (browserError) {
+    note.textContent = browserError;
+    note.classList.remove('hidden');
+  } else if (browserLoading) {
+    note.textContent = 'Reading…';
+    note.classList.remove('hidden');
+  } else {
+    note.textContent = '';
+    note.classList.add('hidden');
+  }
+  const filter = $('browserFilter').value.trim().toLowerCase();
+  const entries = browserEntries.filter((entry) => !filter || entry.name.toLowerCase().includes(filter));
+  if (!browserLoading && !browserError && entries.length === 0) {
+    list.appendChild(el('div', 'browser-empty', filter ? 'Nothing matches that filter.' : 'This folder is empty.'));
+    return;
+  }
+  for (const entry of entries) {
+    const row = el('div', `file-row browser-row${entry.dir ? ' dir' : ''}`);
+    row.appendChild(el('span', 'file-icon', entry.dir ? 'DIR' : iconFor(entry.name)));
+    const info = el('div', 'file-info');
+    const name = el('div', 'file-name', entry.name);
+    name.title = entry.path || entry.name;
+    const sub = entry.dir ? 'Folder' : [formatBytes(entry.size), formatDate(entry.mtime)].filter(Boolean).join(' · ');
+    info.append(name, el('div', 'file-sub', sub));
+    row.appendChild(info);
+    if (entry.dir) {
+      row.addEventListener('click', () => loadPhone(entry.path));
+    } else {
+      const get = el('button', 'mini primary', pulling.has(entry.path) ? 'Getting…' : 'Get');
+      get.type = 'button';
+      get.title = 'Copy to this PC';
+      get.disabled = pulling.has(entry.path);
+      get.addEventListener('click', (event) => {
+        event.stopPropagation();
+        pullPhone(entry);
+      });
+      row.appendChild(get);
+    }
+    list.appendChild(row);
+  }
+}
+
+async function loadPhone(path) {
+  const target = path || '';
+  const seq = ++browserSeq;
+  browserLoading = true;
+  browserError = '';
+  renderBrowser();
+  const result = await window.lanBridge.listPhone(target).catch(() => null);
+  if (seq !== browserSeq) return;
+  browserLoading = false;
+  if (!result || result.ok === false) {
+    browserError = (result && result.error) || 'Could not read the phone files';
+    renderBrowser();
+    return;
+  }
+  const changed = target !== browserPath;
+  browserPath = result.path || '';
+  browserParent = result.parent || '';
+  browserEntries = Array.isArray(result.entries) ? result.entries : [];
+  if (changed) $('browserFilter').value = '';
+  renderBrowser();
+}
+
+async function pullPhone(entry) {
+  if (pulling.has(entry.path)) return;
+  pulling.add(entry.path);
+  renderBrowser();
+  const result = await window.lanBridge.pullPhoneFile({ name: entry.name, path: entry.path }).catch(() => null);
+  pulling.delete(entry.path);
+  renderBrowser();
+  if (result && result.ok) toast(`Saved ${(result.file && result.file.name) || entry.name}`);
+  else toast((result && result.error) || 'Could not copy the file', true);
+}
+
+function closeBrowser() {
+  browserOpen = false;
+  browserSeq += 1;
+  browserLoading = false;
+  $('browser').classList.add('hidden');
+}
+
+$('browsePhone').addEventListener('click', () => {
+  browserOpen = true;
+  browserPath = '';
+  browserParent = '';
+  browserEntries = [];
+  browserError = '';
+  $('browserFilter').value = '';
+  $('browser').classList.remove('hidden');
+  loadPhone('');
+});
+$('browserClose').addEventListener('click', closeBrowser);
+$('browser').addEventListener('click', (event) => {
+  if (event.target === $('browser')) closeBrowser();
+});
+$('browserUp').addEventListener('click', () => {
+  if (browserParent) loadPhone(browserParent);
+});
+$('browserRefresh').addEventListener('click', () => loadPhone(browserPath));
+$('browserFilter').addEventListener('input', renderBrowser);
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && browserOpen) closeBrowser();
 });
 
 window.lanBridge.onState(render);

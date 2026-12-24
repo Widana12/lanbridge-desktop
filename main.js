@@ -5,10 +5,13 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { createBridge, networkAdapters } = require('./server.cjs');
+const { Readable } = require('node:stream');
+const { pipeline } = require('node:stream/promises');
+const { createBridge, networkAdapters, cleanName, uniqueName } = require('./server.cjs');
 
 const APP_VERSION = require('./package.json').version;
 const DEFAULT_PORT = 8790;
+const PHONE_FS_PORT = 8792;
 const DISCOVERY_PORT = Number(process.env.LANBRIDGE_DISCOVERY_PORT) || 8791;
 const CLIPBOARD_VIEW_MAX = 6000;
 
@@ -397,6 +400,65 @@ ipcMain.handle('received:show', (_event, id) => {
 });
 
 ipcMain.handle('folder:open', () => openSaveFolder());
+
+function phoneBase() {
+  const host = process.env.LANBRIDGE_PHONE_HOST || (bridge && bridge.snapshot().lastClient && bridge.snapshot().lastClient.address) || '';
+  return host ? `http://${host}:${PHONE_FS_PORT}` : '';
+}
+
+ipcMain.handle('phone:list', async (_event, target) => {
+  const base = phoneBase();
+  if (!base) return { ok: false, error: 'Connect the phone app first — it shows up here once it has talked to this PC.' };
+  try {
+    const response = await fetch(`${base}/api/fs/list?path=${encodeURIComponent(String(target || ''))}`, {
+      headers: { 'x-lb-token': readConfig().token },
+      signal: AbortSignal.timeout(8000),
+    });
+    const data = await response.json().catch(() => null);
+    if (!data) return { ok: false, error: 'The phone sent an unexpected answer' };
+    if (!response.ok || !data.ok) return { ok: false, error: data.error || `The phone answered with an error (${response.status})` };
+    return data;
+  } catch {
+    return { ok: false, error: `Can't reach the phone at ${base.replace(/^http:\/\//, '')} — keep the LanBridge app open on the phone and on the same Wi-Fi` };
+  }
+});
+
+ipcMain.handle('phone:pull', async (_event, entry) => {
+  const base = phoneBase();
+  if (!base) return { ok: false, error: 'Connect the phone app first' };
+  const remotePath = String((entry && entry.path) || '');
+  if (!remotePath) return { ok: false, error: 'Missing file path' };
+  const config = readConfig();
+  let dir = '';
+  try {
+    dir = path.resolve(config.saveDir);
+    fs.mkdirSync(dir, { recursive: true });
+  } catch (error) {
+    return { ok: false, error: `Cannot create the save folder: ${error.message}` };
+  }
+  const fileName = uniqueName(dir, cleanName((entry && entry.name) || path.win32.basename(remotePath)));
+  const target = path.join(dir, fileName);
+  try {
+    const response = await fetch(`${base}/api/fs/download?path=${encodeURIComponent(remotePath)}`, {
+      headers: { 'x-lb-token': config.token },
+      signal: AbortSignal.timeout(10 * 60 * 1000),
+    });
+    if (!response.ok || !response.body) {
+      const data = await response.json().catch(() => null);
+      return { ok: false, error: (data && data.error) || `The phone answered with an error (${response.status})` };
+    }
+    await pipeline(Readable.fromWeb(response.body), fs.createWriteStream(target, { flags: 'wx' }));
+    const stat = fs.statSync(target);
+    const saved = bridge ? bridge.recordReceived(fileName, target, stat.size) : null;
+    pushState();
+    return { ok: true, file: saved ? { id: saved.id, name: saved.name, size: saved.size } : { name: fileName } };
+  } catch (error) {
+    try {
+      fs.unlinkSync(target);
+    } catch {}
+    return { ok: false, error: `Could not copy the file: ${error.message}` };
+  }
+});
 
 ipcMain.handle('app:quit', () => {
   quitApp();

@@ -107,7 +107,10 @@
       <section class="card">
         <div class="cardhead">
           <h2>Received from phone</h2>
-          <button id="openFolder" class="mini" type="button" title="Open the save folder">Open folder</button>
+          <div class="head-actions">
+            <button id="browsePhone" class="mini primary" type="button">Browse phone…</button>
+            <button id="openFolder" class="mini" type="button" title="Open the save folder">Open folder</button>
+          </div>
         </div>
         <div id="receivedEmpty" class="empty">Files sent from your phone land in the LanBridge folder in Downloads.</div>
         <div id="receivedList" class="file-list"></div>
@@ -120,6 +123,23 @@
   <span id="version">v—</span>
   <button id="quit" class="link" type="button">Quit LanBridge</button>
 </footer>
+
+<div id="browser" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="browserTitle">
+  <section class="browser-panel">
+    <div class="cardhead">
+      <h2 id="browserTitle">Files on phone</h2>
+      <button id="browserClose" class="mini" type="button">Close</button>
+    </div>
+    <div class="browser-bar">
+      <button id="browserUp" class="mini" type="button" title="Up one folder">Up</button>
+      <span id="browserPath" class="value mono browser-path">Phone storage</span>
+      <button id="browserRefresh" class="mini" type="button" title="Refresh this folder">Refresh</button>
+    </div>
+    <input id="browserFilter" class="browser-filter" type="text" placeholder="Filter this folder" spellcheck="false" autocomplete="off" />
+    <p id="browserNote" class="browser-note hidden"></p>
+    <div id="browserList" class="file-list browser-list"></div>
+  </section>
+</div>
 
 <div id="toast" class="toast"></div>
 <script src="app.js"></script>
