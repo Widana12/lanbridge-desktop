@@ -656,6 +656,18 @@ async function ensureLoopbackForward(host) {
   } catch {}
 }
 
+function phoneListError(base, error) {
+  const where = base.replace(/^http:\/\//, '');
+  const code = error && error.cause && error.cause.code;
+  if (code === 'ECONNREFUSED') {
+    return `The phone at ${where} is not sharing files. On the phone, open LanBridge (version 1.1.0 or newer — update from Settings → App updates) and check that Settings → Phone files on PC says Sharing with All files access allowed.`;
+  }
+  if (error && (error.name === 'TimeoutError' || error.name === 'AbortError')) {
+    return `The phone at ${where} did not answer. Keep the LanBridge app open on the phone, on the same Wi-Fi as this PC, and try again.`;
+  }
+  return `Can't reach the phone at ${where} — keep the LanBridge app open on the phone and on the same Wi-Fi`;
+}
+
 ipcMain.handle('phone:list', async (_event, target) => {
   const base = phoneBase();
   if (!base) return { ok: false, error: 'Connect the phone app first — it shows up here once it has talked to this PC.' };
@@ -669,8 +681,8 @@ ipcMain.handle('phone:list', async (_event, target) => {
     if (!data) return { ok: false, error: 'The phone sent an unexpected answer' };
     if (!response.ok || !data.ok) return { ok: false, error: data.error || `The phone answered with an error (${response.status})` };
     return data;
-  } catch {
-    return { ok: false, error: `Can't reach the phone at ${base.replace(/^http:\/\//, '')} — keep the LanBridge app open on the phone and on the same Wi-Fi` };
+  } catch (error) {
+    return { ok: false, error: phoneListError(base, error) };
   }
 });
 

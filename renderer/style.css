@@ -254,6 +254,14 @@ h2 {
   line-height: 1.45;
 }
 
+.browser-note.error {
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 180, 84, 0.32);
+  background: rgba(255, 180, 84, 0.09);
+  color: #ffd9a3;
+}
+
 .file-list.browser-list {
   flex: 1;
   min-height: 0;

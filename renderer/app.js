@@ -423,12 +423,15 @@ function renderBrowser() {
   if (browserError) {
     note.textContent = browserError;
     note.classList.remove('hidden');
+    note.classList.add('error');
   } else if (browserLoading) {
     note.textContent = 'Reading…';
     note.classList.remove('hidden');
+    note.classList.remove('error');
   } else {
     note.textContent = '';
     note.classList.add('hidden');
+    note.classList.remove('error');
   }
   const filter = $('browserFilter').value.trim().toLowerCase();
   const entries = browserEntries.filter((entry) => !filter || entry.name.toLowerCase().includes(filter));
