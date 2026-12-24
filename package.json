@@ -1,0 +1,41 @@
+{
+  "name": "lanbridge-desktop",
+  "productName": "LanBridge",
+  "version": "1.0.0",
+  "private": true,
+  "description": "LAN file and clipboard bridge for Windows — shares the clipboard and files with your phone over Wi-Fi",
+  "author": "Senryuu",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "node scripts/build-dist.cjs"
+  },
+  "devDependencies": {
+    "electron": "^33.4.11",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "id.senryuu.lanbridge",
+    "productName": "LanBridge",
+    "artifactName": "LanBridge-${version}.${ext}",
+    "files": [
+      "main.js",
+      "preload.js",
+      "server.cjs",
+      "renderer/**",
+      "build/icon.png",
+      "build/tray.png"
+    ],
+    "win": {
+      "icon": "build/icon.png",
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    }
+  }
+}
