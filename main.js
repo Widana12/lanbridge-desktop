@@ -3,6 +3,7 @@
 const { app, BrowserWindow, Menu, Tray, clipboard, dialog, ipcMain, nativeImage, shell } = require('electron');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
+const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
 const { Readable } = require('node:stream');
@@ -401,14 +402,120 @@ ipcMain.handle('received:show', (_event, id) => {
 
 ipcMain.handle('folder:open', () => openSaveFolder());
 
+function phoneHost() {
+  return process.env.LANBRIDGE_PHONE_HOST || (bridge && bridge.snapshot().lastClient && bridge.snapshot().lastClient.address) || '';
+}
+
 function phoneBase() {
-  const host = process.env.LANBRIDGE_PHONE_HOST || (bridge && bridge.snapshot().lastClient && bridge.snapshot().lastClient.address) || '';
+  const host = phoneHost();
   return host ? `http://${host}:${PHONE_FS_PORT}` : '';
+}
+
+function tcpReachable(host, port, timeout = 700) {
+  return new Promise((resolve) => {
+    const socket = net.connect({ host, port });
+    const finish = (ok) => {
+      socket.destroy();
+      resolve(ok);
+    };
+    socket.setTimeout(timeout, () => finish(false));
+    socket.once('connect', () => finish(true));
+    socket.once('error', () => finish(false));
+  });
+}
+
+function adbHost(payload, timeout = 2500) {
+  return new Promise((resolve) => {
+    const socket = net.connect({ host: '127.0.0.1', port: 5037 });
+    let buffer = '';
+    let sawOkay = false;
+    let settled = false;
+    const finish = (value) => {
+      if (settled) return;
+      settled = true;
+      socket.destroy();
+      resolve(value);
+    };
+    const parse = () => {
+      while (buffer.length >= 4) {
+        if (buffer.slice(0, 4) !== 'OKAY') return finish(null);
+        sawOkay = true;
+        buffer = buffer.slice(4);
+        if (buffer.length < 4) return;
+        if (buffer.slice(0, 4) === 'OKAY' || buffer.slice(0, 4) === 'FAIL') continue;
+        const size = parseInt(buffer.slice(0, 4), 16);
+        if (!Number.isFinite(size)) return finish(null);
+        if (buffer.length < 4 + size) return;
+        finish(buffer.slice(4, 4 + size));
+        return;
+      }
+    };
+    socket.setTimeout(timeout, () => finish(null));
+    socket.once('error', () => finish(null));
+    socket.once('end', () => finish(sawOkay ? '' : null));
+    socket.on('connect', () => {
+      socket.write(`${payload.length.toString(16).padStart(4, '0')}${payload}`);
+    });
+    socket.on('data', (chunk) => {
+      buffer += chunk.toString();
+      parse();
+    });
+  });
+}
+
+function adbDeviceHasApp(serial) {
+  return new Promise((resolve) => {
+    const socket = net.connect({ host: '127.0.0.1', port: 5037 });
+    let buffer = Buffer.alloc(0);
+    let phase = 'transport';
+    const finish = (ok) => {
+      socket.destroy();
+      resolve(ok);
+    };
+    const send = (text) => socket.write(`${Buffer.byteLength(text).toString(16).padStart(4, '0')}${text}`);
+    socket.setTimeout(2500, () => finish(false));
+    socket.once('error', () => finish(false));
+    socket.once('end', () => finish(false));
+    socket.on('connect', () => send(`host:transport:${serial}`));
+    socket.on('data', (chunk) => {
+      buffer = Buffer.concat([buffer, chunk]);
+      if (buffer.length < 4) return;
+      if (buffer.subarray(0, 4).toString() !== 'OKAY') return finish(false);
+      if (phase === 'transport') {
+        buffer = buffer.subarray(4);
+        phase = 'shell';
+        send('shell:pidof id.senryuu.lanbridge');
+        return;
+      }
+      if (buffer.subarray(4).toString().trim().length > 0) finish(true);
+    });
+  });
+}
+
+// Emulator traffic arrives as 127.0.0.1; the phone's file port is only reachable through adb forward.
+async function ensureLoopbackForward(host) {
+  if (host !== '127.0.0.1') return;
+  if (await tcpReachable(host, PHONE_FS_PORT)) return;
+  try {
+    const list = await adbHost('host:devices');
+    if (!list) return;
+    const serials = list
+      .split('\n')
+      .map((line) => line.trim().split(/\s+/))
+      .filter((parts) => parts.length >= 2 && parts[1] === 'device')
+      .map((parts) => parts[0]);
+    for (const serial of serials) {
+      if (!(await adbDeviceHasApp(serial))) continue;
+      await adbHost(`host-serial:${serial}:forward:tcp:${PHONE_FS_PORT};tcp:${PHONE_FS_PORT}`);
+      return;
+    }
+  } catch {}
 }
 
 ipcMain.handle('phone:list', async (_event, target) => {
   const base = phoneBase();
   if (!base) return { ok: false, error: 'Connect the phone app first — it shows up here once it has talked to this PC.' };
+  await ensureLoopbackForward(phoneHost());
   try {
     const response = await fetch(`${base}/api/fs/list?path=${encodeURIComponent(String(target || ''))}`, {
       headers: { 'x-lb-token': readConfig().token },
@@ -426,6 +533,7 @@ ipcMain.handle('phone:list', async (_event, target) => {
 ipcMain.handle('phone:pull', async (_event, entry) => {
   const base = phoneBase();
   if (!base) return { ok: false, error: 'Connect the phone app first' };
+  await ensureLoopbackForward(phoneHost());
   const remotePath = String((entry && entry.path) || '');
   if (!remotePath) return { ok: false, error: 'Missing file path' };
   const config = readConfig();

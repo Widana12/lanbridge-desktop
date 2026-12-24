@@ -306,20 +306,28 @@ function renderBrowser() {
   }
 }
 
-async function loadPhone(path) {
+async function loadPhone(path, attempt = 0) {
   const target = path || '';
   const seq = ++browserSeq;
-  browserLoading = true;
-  browserError = '';
-  renderBrowser();
+  if (attempt === 0) {
+    browserLoading = true;
+    browserError = '';
+    renderBrowser();
+  }
   const result = await window.lanBridge.listPhone(target).catch(() => null);
   if (seq !== browserSeq) return;
   browserLoading = false;
   if (!result || result.ok === false) {
     browserError = (result && result.error) || 'Could not read the phone files';
     renderBrowser();
+    if (attempt < 8 && /Connect the phone app first/.test(browserError)) {
+      setTimeout(() => {
+        if (browserOpen && seq === browserSeq) loadPhone(target, attempt + 1);
+      }, 1500);
+    }
     return;
   }
+  browserError = '';
   const changed = target !== browserPath;
   browserPath = result.path || '';
   browserParent = result.parent || '';

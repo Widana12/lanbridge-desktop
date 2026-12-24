@@ -188,12 +188,16 @@ function createBridge(options) {
         at: Number(item.at) || Date.now(),
       }))
       .slice(0, MAX_RECEIVED);
+    lastClient = data.lastClient && typeof data.lastClient.address === 'string' && data.lastClient.address
+      ? { address: data.lastClient.address, at: Number(data.lastClient.at) || 0 }
+      : null;
   }
 
   function saveState() {
     if (!stateFile) return;
     try {
       const payload = {
+        lastClient,
         shared: shared.map(({ id, path: filePath, addedAt }) => ({ id, path: filePath, addedAt })),
         received: received.map(({ id, name: fileName, path: filePath, size, at }) => ({ id, name: fileName, path: filePath, size, at })),
       };
@@ -498,7 +502,10 @@ function createBridge(options) {
     }
 
     const ip = clientIp(req.socket);
-    if (!isLoopback(ip)) lastClient = { address: ip, at: Date.now() };
+    const seen = isLoopback(ip) ? '127.0.0.1' : ip;
+    const moved = !lastClient || lastClient.address !== seen;
+    lastClient = { address: seen, at: Date.now() };
+    if (moved) saveState();
 
     if (segments.length === 2 && segments[1] === 'status' && method === 'GET') {
       sendJson(res, 200, { ok: true, app: 'lanbridge', version, name, port });
