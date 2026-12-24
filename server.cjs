@@ -45,6 +45,78 @@ function primaryMac() {
   return primary ? primary.mac : '';
 }
 
+function broadcastAddresses() {
+  const out = new Set(['255.255.255.255']);
+  for (const list of Object.values(os.networkInterfaces())) {
+    for (const item of list || []) {
+      if (item.family !== 'IPv4' || item.internal) continue;
+      const ip = String(item.address || '').split('.').map(Number);
+      const mask = String(item.netmask || '255.255.255.0').split('.').map(Number);
+      if (ip.length === 4 && mask.length === 4 && ip.every(Number.isFinite) && mask.every(Number.isFinite)) {
+        out.add(ip.map((part, i) => (part | (~mask[i] & 255)) & 255).join('.'));
+      }
+    }
+  }
+  return [...out];
+}
+
+function discoverPeers(options = {}) {
+  const port = Number(options.port) || 8791;
+  const timeoutMs = Number(options.timeoutMs) || 1800;
+  const targets = Array.isArray(options.targets) && options.targets.length ? options.targets : broadcastAddresses();
+  const ignore = Array.isArray(options.ignore) ? options.ignore : [];
+  return new Promise((resolve) => {
+    const found = new Map();
+    const socket = dgram.createSocket({ type: 'udp4' });
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      try {
+        socket.close();
+      } catch {}
+      resolve([...found.values()]);
+    };
+    const probe = Buffer.from(DISCOVERY_MAGIC);
+    const send = () => {
+      if (done) return;
+      try {
+        socket.setBroadcast(true);
+      } catch {}
+      for (const target of targets) {
+        try {
+          socket.send(probe, port, target, () => {});
+        } catch {}
+      }
+    };
+    socket.on('error', finish);
+    socket.on('message', (message, rinfo) => {
+      if (message.length > 512) return;
+      let data;
+      try {
+        data = JSON.parse(message.toString('utf8'));
+      } catch {
+        return;
+      }
+      if (!data || data.app !== 'lanbridge' || !Number(data.port)) return;
+      const name = String(data.name || rinfo.address);
+      if (ignore.some((item) => item && item.name === name && Number(item.port) === Number(data.port))) return;
+      found.set(`${rinfo.address}:${data.port}`, {
+        name,
+        address: rinfo.address,
+        port: Number(data.port),
+        version: String(data.version || ''),
+        mac: String(data.mac || ''),
+      });
+    });
+    socket.bind(0, () => {
+      send();
+      setTimeout(send, 350);
+    });
+    setTimeout(finish, timeoutMs);
+  });
+}
+
 function safeEqual(a, b) {
   const left = Buffer.from(String(a || ''));
   const right = Buffer.from(String(b || ''));
@@ -501,11 +573,14 @@ function createBridge(options) {
       return;
     }
 
-    const ip = clientIp(req.socket);
-    const seen = isLoopback(ip) ? '127.0.0.1' : ip;
-    const moved = !lastClient || lastClient.address !== seen;
-    lastClient = { address: seen, at: Date.now() };
-    if (moved) saveState();
+    // Requests from another LanBridge desktop are not phones; keep lastClient pointing at the phone.
+    if (String(req.headers['x-lb-client'] || '') !== 'lanbridge-peer') {
+      const ip = clientIp(req.socket);
+      const seen = isLoopback(ip) ? '127.0.0.1' : ip;
+      const moved = !lastClient || lastClient.address !== seen;
+      lastClient = { address: seen, at: Date.now() };
+      if (moved) saveState();
+    }
 
     if (segments.length === 2 && segments[1] === 'status' && method === 'GET') {
       sendJson(res, 200, { ok: true, app: 'lanbridge', version, name, port });
@@ -667,4 +742,4 @@ function createBridge(options) {
   };
 }
 
-module.exports = { createBridge, DISCOVERY_MAGIC, networkAdapters, primaryMac, cleanName, uniqueName, contentDisposition };
+module.exports = { createBridge, DISCOVERY_MAGIC, networkAdapters, primaryMac, cleanName, uniqueName, contentDisposition, discoverPeers, broadcastAddresses };

@@ -46,8 +46,8 @@
           <span class="value mono" id="mac">—</span>
         </div>
         <div class="row">
-          <span class="label">Last phone</span>
-          <span class="value" id="lastClient">No phone connected yet</span>
+          <span class="label">Last device</span>
+          <span class="value" id="lastClient">No device connected yet</span>
         </div>
       </section>
 
@@ -55,7 +55,7 @@
         <div class="cardhead"><h2>Pair your phone</h2></div>
         <p class="hint">
           Open <b>LanBridge</b> on your phone and tap <b>Find your PC</b>. This PC answers automatically and fills in
-          the address — then enter the pairing code once.
+          the address — then enter the pairing code once. Another PC running LanBridge can use this address and code too.
         </p>
         <div class="code-box">
           <div class="code-row">
@@ -70,12 +70,32 @@
         <p class="foot" id="discoveryNote">Auto search answers on UDP 8791. Phone and PC must be on the same Wi-Fi.</p>
       </section>
 
+      <section class="card" id="peerCard">
+        <div class="cardhead">
+          <h2>Connect to another PC</h2>
+          <button id="findPcs" class="mini" type="button">Find PCs</button>
+        </div>
+        <p class="hint">
+          PC to PC: enter the other PC's address and the pairing code from its LanBridge window to share the clipboard,
+          send files and browse its folders directly.
+        </p>
+        <div id="peerFound" class="peer-found hidden"></div>
+        <div class="peer-form">
+          <input id="peerAddress" class="peer-input mono" type="text" placeholder="192.168.1.20" spellcheck="false" autocomplete="off" />
+          <input id="peerCode" class="peer-input mono" type="text" placeholder="Pairing code" spellcheck="false" autocomplete="off" />
+          <button id="peerConnect" class="mini primary" type="button">Connect</button>
+        </div>
+        <p id="peerError" class="browser-note hidden"></p>
+        <div id="peerEmpty" class="empty">No PCs added yet. Connect to a PC that is running LanBridge on the same Wi-Fi or LAN.</div>
+        <div id="peerList" class="peer-list"></div>
+      </section>
+
       <section class="card">
         <div class="cardhead"><h2>Startup</h2></div>
         <div class="row switch-row">
           <div>
             <div class="value strong">Open at login</div>
-            <div class="label">Start LanBridge automatically when you sign in to Windows.</div>
+            <div class="label">Start LanBridge automatically when you sign in.</div>
           </div>
           <label class="switch">
             <input id="loginToggle" type="checkbox" />
@@ -88,11 +108,11 @@
     <div class="col">
       <section class="card">
         <div class="cardhead">
-          <h2>Windows clipboard</h2>
+          <h2>PC clipboard</h2>
           <span id="clipMeta" class="meta">—</span>
         </div>
-        <textarea id="clipText" class="clip-text" readonly spellcheck="false" placeholder="Nothing on the Windows clipboard yet."></textarea>
-        <p class="foot">The phone app reads this text and can replace it with text copied on your phone.</p>
+        <textarea id="clipText" class="clip-text" readonly spellcheck="false" placeholder="Nothing on the clipboard yet."></textarea>
+        <p class="foot">Your phone and connected PCs read this text and can replace it with text copied on their side.</p>
       </section>
 
       <section class="card dz" id="dropZone">
@@ -106,13 +126,13 @@
 
       <section class="card">
         <div class="cardhead">
-          <h2>Received from phone</h2>
+          <h2>Received</h2>
           <div class="head-actions">
             <button id="browsePhone" class="mini primary" type="button">Browse phone…</button>
             <button id="openFolder" class="mini" type="button" title="Open the save folder">Open folder</button>
           </div>
         </div>
-        <div id="receivedEmpty" class="empty">Files sent from your phone land in the LanBridge folder in Downloads.</div>
+        <div id="receivedEmpty" class="empty">Files sent from your phone or another PC land in the LanBridge folder in Downloads.</div>
         <div id="receivedList" class="file-list"></div>
       </section>
     </div>
@@ -120,7 +140,12 @@
 </main>
 
 <footer>
-  <span id="version">v—</span>
+  <div class="foot-left">
+    <span id="version">v—</span>
+    <button id="updateCheck" class="link" type="button">Check for updates</button>
+    <span id="updateText" class="update-text"></span>
+    <button id="updateAction" class="mini primary hidden" type="button">Download</button>
+  </div>
   <button id="quit" class="link" type="button">Quit LanBridge</button>
 </footer>
 

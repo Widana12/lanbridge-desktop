@@ -12,7 +12,7 @@ const { spawnSync } = require('node:child_process');
 // re-exec under the real Node downloaded in ../.tools when that's what we are.
 const realNode = path.join(__dirname, '..', '..', '.tools', 'node-v24.22.1-win-x64', 'node.exe');
 if (process.versions.electron && fs.existsSync(realNode)) {
-  const result = spawnSync(realNode, [__filename], { stdio: 'inherit' });
+  const result = spawnSync(realNode, [__filename, ...process.argv.slice(2)], { stdio: 'inherit' });
   process.exit(result.status === null ? 1 : result.status);
 }
 
@@ -26,26 +26,37 @@ if (fs.existsSync(nodeDir) && !(process.env.PATH || '').toLowerCase().includes(n
 const { Arch, Platform, build } = require('electron-builder');
 
 const projectDir = path.join(__dirname, '..');
+const wantMac = process.argv.slice(2).includes('--mac');
 const outputDir = path.join(os.tmpdir(), 'lanbridge-desktop-dist');
-// Inside the original monorepo the exe lands in the workspace `output/` folder
+// Inside the original monorepo the build lands in the workspace `output/` folder
 // next to the other builds; a standalone clone keeps it in its own `output/`.
 const publishDir = fs.existsSync(realNode)
   ? path.join(projectDir, '..', 'output')
   : path.join(projectDir, 'output');
 
+if (wantMac && process.platform !== 'darwin') {
+  console.error('macOS builds with electron-builder (dmg + zip) need a Mac or a macOS CI runner.');
+  console.error('On this machine run instead:  node scripts/build-mac-cross.cjs  (unsigned arm64 + x64 zip)');
+  process.exit(1);
+}
+
+const targets = wantMac
+  ? Platform.MAC.createTarget(['dmg', 'zip'], Arch.x64, Arch.arm64)
+  : Platform.WINDOWS.createTarget(['portable'], Arch.x64);
+
 build({
   projectDir,
   config: { directories: { output: outputDir } },
-  targets: Platform.WINDOWS.createTarget(['portable'], Arch.x64),
+  targets,
 })
   .then((artifacts) => {
     console.log('OUTPUT_DIR', outputDir);
     for (const artifact of artifacts) console.log('ARTIFACT', artifact);
-    const exe = artifacts.find((file) => file.toLowerCase().endsWith('.exe'));
-    if (exe && fs.existsSync(exe)) {
-      fs.mkdirSync(publishDir, { recursive: true });
-      const target = path.join(publishDir, path.basename(exe));
-      fs.copyFileSync(exe, target);
+    const wanted = artifacts.filter((file) => /\.(exe|dmg|zip)$/i.test(file) && fs.existsSync(file) && !file.includes('mac'));
+    fs.mkdirSync(publishDir, { recursive: true });
+    for (const file of wanted) {
+      const target = path.join(publishDir, path.basename(file));
+      fs.copyFileSync(file, target);
       console.log('PUBLISHED', target);
     }
   })

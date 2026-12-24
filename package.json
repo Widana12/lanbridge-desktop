@@ -1,14 +1,16 @@
 {
   "name": "lanbridge-desktop",
   "productName": "LanBridge",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "private": true,
-  "description": "LAN file and clipboard bridge for Windows — shares the clipboard and files with your phone over Wi-Fi",
+  "description": "LAN file and clipboard bridge for Windows and macOS — shares the clipboard and files between your PC, phone and other PCs over Wi-Fi",
   "author": "Senryuu",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "dist": "node scripts/build-dist.cjs"
+    "dist": "node scripts/build-dist.cjs",
+    "dist:mac": "node scripts/build-dist.cjs --mac",
+    "dist:mac:cross": "node scripts/build-mac-cross.cjs"
   },
   "devDependencies": {
     "electron": "^33.4.11",
@@ -17,7 +19,6 @@
   "build": {
     "appId": "id.senryuu.lanbridge",
     "productName": "LanBridge",
-    "artifactName": "LanBridge-${version}.${ext}",
     "files": [
       "main.js",
       "preload.js",
@@ -28,11 +29,33 @@
     ],
     "win": {
       "icon": "build/icon.png",
+      "artifactName": "LanBridge-${version}.${ext}",
       "target": [
         {
           "target": "portable",
           "arch": [
             "x64"
+          ]
+        }
+      ]
+    },
+    "mac": {
+      "icon": "build/icon.png",
+      "category": "public.app-category.utilities",
+      "artifactName": "LanBridge-${version}-${arch}.${ext}",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "x64",
+            "arm64"
           ]
         }
       ]

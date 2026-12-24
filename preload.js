@@ -25,6 +25,18 @@ contextBridge.exposeInMainWorld('lanBridge', {
   openFolder: () => ipcRenderer.invoke('folder:open'),
   listPhone: (path) => ipcRenderer.invoke('phone:list', path),
   pullPhoneFile: (entry) => ipcRenderer.invoke('phone:pull', entry),
+  discoverPeers: () => ipcRenderer.invoke('peers:discover'),
+  addPeer: (payload) => ipcRenderer.invoke('peers:add', payload),
+  removePeer: (id) => ipcRenderer.invoke('peers:remove', id),
+  pushClipboardToPeer: (id) => ipcRenderer.invoke('peers:clipboard:push', id),
+  pullClipboardFromPeer: (id) => ipcRenderer.invoke('peers:clipboard:pull', id),
+  sendFilesToPeer: (id, paths) => ipcRenderer.invoke('peers:sendFiles', id, paths),
+  listPeer: (id, path) => ipcRenderer.invoke('peers:list', id, path),
+  pullPeerFile: (id, entry) => ipcRenderer.invoke('peers:pull', id, entry),
+  checkUpdate: () => ipcRenderer.invoke('update:check'),
+  downloadUpdate: () => ipcRenderer.invoke('update:download'),
+  installUpdate: () => ipcRenderer.invoke('update:install'),
+  openExternal: (url) => ipcRenderer.invoke('open:external', url),
   pathForFile: (file) => {
     try {
       return webUtils.getPathForFile(file);
