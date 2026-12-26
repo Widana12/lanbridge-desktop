@@ -20,7 +20,7 @@ Tray app for Windows and macOS — share the clipboard and files between your PC
 - **PC to PC** — **Connect to another PC** takes the other PC's address (`ip:port`, filled in by **Find PCs** or typed by hand) and its pairing code. Paired PCs are saved in `config.json` and listed under “Other PCs” with a live Online/Offline dot and version. For each peer: **Files** browses that PC's folders and pulls files into Received, **Send clipboard** / **Get clipboard** push and pull clipboard text both ways, and **Send files** copies files straight to that PC's Received folder. Remove a peer with ×.
 - **Updates** — the footer has **Check for updates** and shows whether a newer GitHub release exists. **Download** fetches the release file with progress; **Install & restart** launches the new exe and quits (Windows) or unpacks and opens the new app (macOS). The app also checks on its own about every 6 hours and from the tray menu.
 - **Tray icon** — closing the window keeps the app in the tray. The tray menu shows the status, copies the pairing code or address, opens the received folder, shows an available update, toggles Open at login, and Quit.
-- **Open at login** — start LanBridge automatically when you sign in.
+- **Open at login** — starts LanBridge hidden in the tray when you sign in to Windows, with no taskbar button. Click the tray icon to open the window on the taskbar.
 
 ## PC to PC
 

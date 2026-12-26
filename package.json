@@ -1,7 +1,7 @@
 {
   "name": "lanbridge-desktop",
   "productName": "LanBridge",
-  "version": "1.2.3",
+  "version": "1.2.4",
   "private": true,
   "description": "LAN file and clipboard bridge for Windows and macOS — shares the clipboard and files between your PC, phone and other PCs over Wi-Fi",
   "author": "Senryuu",

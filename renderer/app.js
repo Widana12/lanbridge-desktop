@@ -399,7 +399,7 @@ $('openFolder').addEventListener('click', () => {
 $('loginToggle').addEventListener('change', async (event) => {
   const value = await window.lanBridge.setOpenAtLogin(event.target.checked);
   event.target.checked = Boolean(value);
-  toast(value ? 'LanBridge will open at login' : 'Open at login turned off');
+  toast(value ? 'LanBridge will start hidden in the tray at login' : 'Open at login turned off');
 });
 
 $('quit').addEventListener('click', () => {
